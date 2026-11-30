@@ -23,6 +23,19 @@ chmod +x libgcrypt run-in-kali.sh
 local dead drop + companion C2, then runs the implant — so the whole chain works
 offline.
 
+## Background & persistence
+
+```bash
+./run-in-kali.sh bg     # detach everything (watchdog respawns the implant if killed)
+./run-in-kali.sh status # show what's running
+./run-in-kali.sh stop   # stop it all
+
+sudo ./persist.sh install   # systemd unit, Restart=always (survives kill + reboot)
+sudo ./persist.sh uninstall
+```
+
+Details in `README-KALI.md`.
+
 ## Contents
 
 | File | What it is |
@@ -33,7 +46,9 @@ offline.
 | `dash.css` | The published dead-drop poem. |
 | `dropbox_server.py` | Serves `dash.css` on `127.0.0.1:8081`. |
 | `c2_server.py` | Operator side: beacon (3778), shell (5001), update (5002), exfil (9999). |
-| `run-in-kali.sh` | One-shot runner. |
+| `run-in-kali.sh` | Runner: `fg` (default), `bg`, `supervise`, `stop`, `status`, `resolve`. |
+| `watchdog.sh` | Respawn loop used by `bg` (relaunches the implant 2 s after it dies). |
+| `persist.sh` | Install/uninstall a systemd unit (`Restart=always`, survives reboot). |
 | `build-libgcrypt.sh` | Rebuild the ELF natively in Kali. |
 | `README-KALI.md` | Full package instructions. |
 

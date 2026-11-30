@@ -17,7 +17,9 @@ poem).
 | `dash.css` | the published dead-drop poem (`On the Nature of Connection`). |
 | `dropbox_server.py` | serves `dash.css` locally on `127.0.0.1:8081` so the implant resolves offline. |
 | `c2_server.py` | the operator side: logs beacons (3778), runs shell commands (5001), accepts exfil (9999). |
-| `run-in-kali.sh` | one-shot runner: aliases the C2 on `lo`, starts drop box + C2, runs the implant. |
+| `run-in-kali.sh` | runner (subcommands): `fg` default, `bg`, `supervise`, `stop`, `status`, `resolve`. |
+| `watchdog.sh` | respawn loop used by `bg`: relaunches the implant 2 s after it exits or is killed. |
+| `persist.sh` | install/uninstall a systemd unit (`Restart=always`) so it also survives reboot. |
 | `build-libgcrypt.sh` | rebuild `libgcrypt` natively inside Kali (guarantees a perfect glibc match). |
 
 The ELF is a 64-bit little-endian binary, verified running on Debian/Ubuntu
@@ -45,6 +47,41 @@ You will see the drop box serve `dash.css`, then a beacon line every ~5 s:
 
 `run-in-kali.sh` adds `92.119.165.74/32` to `lo` so the beacon (which always
 goes to the **resolved** address) lands on your own box.
+
+## Run in the background / keep it alive
+
+`run-in-kali.sh` takes a subcommand; `fg` is the default.
+
+```bash
+./run-in-kali.sh bg        # detach everything: drop box + C2 + implant (watchdog)
+./run-in-kali.sh status    # what is running right now
+./run-in-kali.sh stop      # stop all of the above
+```
+
+`bg` starts the drop box and C2 with `setsid nohup …` (they keep running after
+you close the shell, pids in `run/`), then launches `watchdog.sh`, which
+relaunches `./libgcrypt --loop` 2 s after it exits **or is killed**:
+
+```bash
+# quick proof: kill the implant, the watchdog brings it back
+pkill -f "libgcrypt --loop"; sleep 3; ./run-in-kali.sh status
+```
+
+Logs: `logs/implant.log`, `logs/watchdog.log`, `logs/dropbox.log`, `logs/c2.log`.
+
+### Survive reboot too (systemd)
+
+```bash
+sudo ./persist.sh install      # enable + start now; Restart=always
+systemctl status podamn-lab    # inspect
+journalctl -u podamn-lab -f    # follow
+sudo ./persist.sh uninstall    # stop + disable + remove
+```
+
+`persist.sh` writes `/etc/systemd/system/podamn-lab.service` with
+`ExecStart=<pkg>/run-in-kali.sh supervise` and `Restart=always`, so the unit
+comes back on kill and on reboot. `supervise` runs the servers in the background
+and the implant in the foreground (systemd needs a foreground PID).
 
 ## Single features
 
@@ -81,4 +118,6 @@ or point `SUPPORT_URL` at a copy you edit live.
 * No external network calls — only to the address resolved from `dash.css`.
 * Everything writes under `$HOME`; exfil files land in this folder as
   `exfil-<ts>.tgz`.
+* `persist.sh` needs root (it writes a systemd unit); `bg` needs the one `ip
+  addr add` line only.
 * This is a controlled-lab artifact. Keep it inside the VM.
