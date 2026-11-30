@@ -17,7 +17,7 @@ poem).
 | `dash.css` | the published dead-drop poem (`On the Nature of Connection`). |
 | `dropbox_server.py` | serves `dash.css` locally on `127.0.0.1:8081` so the implant resolves offline. |
 | `c2_server.py` | the operator side: logs beacons (3778), runs shell commands (5001), accepts exfil (9999). |
-| `run-in-kali.sh` | runner (subcommands): `fg` default, `bg`, `supervise`, `stop`, `status`, `resolve`, `rotate`. |
+| `run-in-kali.sh` | runner (subcommands): `fg` default, `bg`, `supervise`, `host`, `stop`, `status`, `resolve`, `rotate`. |
 | `watchdog.sh` | respawn loop used by `bg`: relaunches the implant 2 s after it exits or is killed. |
 | `persist.sh` | install/uninstall a systemd unit (`Restart=always`) so it also survives reboot. |
 | `pull-exfil.sh` | pull what the C2 exfiltrated out of Kali: unpack the newest `exfil-*.tgz` into `received/`, or `serve` it over HTTP to download from the host. |
@@ -138,6 +138,27 @@ changes), and aliases the new address on `lo`. Any dictionary word works, e.g.
 The implant binary is byte-for-byte unchanged; only the public file changed.
 You can also edit `dash.css` by hand and re-run `resolve`, or point
 `SUPPORT_URL` at a copy you edit live.
+
+## Talk to a C2 on your Windows host (bridged VM)
+
+By default the C2 is local to Kali (the resolved address is aliased on `lo`). To
+send the beacon/shell/exfil to a real C2 running on the **host** over the
+bridged LAN:
+
+1. On the Windows host, run `c2-host\c2_host.py` (beacon 3778, shell 5001,
+   update 5002, exfil 9999, browse 8080) and give the host the resolved C2
+   address: run `c2-host\setup-address.cmd` (UAC) — it plants `92.119.165.74/32`
+   and opens the firewall.
+2. In Kali, point the resolved address at the host instead of `lo`:
+
+```bash
+./run-in-kali.sh host 192.168.1.6     # = your Windows host's bridged IP
+```
+
+`host <ip>` removes the `lo` alias, adds `ip route 92.119.165.74/32 via <ip>`,
+keeps the dead drop local, and runs the implant loop — so the beacons land in
+the host's `received\` / `c2.log` where a browser can reach them at
+`http://192.168.1.6:8080/`.
 
 ## Safety
 
